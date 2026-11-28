@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Mister Download Manager
+Comment=Fast multi-connection download manager with torrents and video support
+Exec=misterdownloadmanager %U
+Icon=misterdownloadmanager
+Terminal=false
+Categories=Network;FileTransfer;
+StartupWMClass=misterdownloadmanager
+MimeType=x-scheme-handler/magnet;application/x-bittorrent;
+Keywords=mdm;idm;download manager;torrent;

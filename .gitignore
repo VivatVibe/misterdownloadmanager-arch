@@ -1,0 +1,7 @@
+/dist/
+/pkg/
+/src/
+/work/
+/upstream-src/
+*.pkg.tar.*
+*.tar.gz

@@ -1,0 +1,192 @@
+name: Sync Upstream & Build ARM64 Package
+
+on:
+  schedule:
+    # Check anefzaoui/misterdownloadmanager every 6 hours.
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Sync mode: auto (official ARM64 release when available, else main), release, or main"
+        type: choice
+        options:
+          - auto
+          - release
+          - main
+        default: auto
+      force:
+        description: "Force rebuild even if upstream version/commit is unchanged"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      needs_update: ${{ steps.sync.outputs.needs_update }}
+      upstream_release: ${{ steps.sync.outputs.upstream_release }}
+      upstream_commit: ${{ steps.sync.outputs.upstream_commit }}
+      target_ref: ${{ steps.sync.outputs.target_ref }}
+      pkgver: ${{ steps.sync.outputs.pkgver }}
+      pkgrel: ${{ steps.sync.outputs.pkgrel }}
+      source_mode: ${{ steps.sync.outputs.source_mode }}
+      release_tag: ${{ steps.sync.outputs.release_tag }}
+      arm64_tarball: ${{ steps.sync.outputs.arm64_tarball }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check upstream repository for updates
+        id: sync
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          MODE="${{ github.event.inputs.mode || 'auto' }}"
+          FORCE_FLAG=""
+          if [ "${{ github.event.inputs.force }}" = "true" ]; then
+            FORCE_FLAG="--force"
+          fi
+          python3 scripts/sync-check.py --mode "$MODE" $FORCE_FLAG
+
+  build-arm64:
+    needs: check
+    if: needs.check.outputs.needs_update == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install packaging and build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libarchive-tools zstd python3-pil curl \
+            libgtk-3-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev \
+            libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            cmake libclang-dev
+
+      - name: Package official upstream ARM64 release
+        if: needs.check.outputs.source_mode == 'release'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ needs.check.outputs.upstream_release }}"
+          TARBALL="${{ needs.check.outputs.arm64_tarball }}"
+          mkdir -p work/release work/bin dist
+
+          gh release download "$TAG" \
+            --repo anefzaoui/misterdownloadmanager \
+            --pattern "$TARBALL" \
+            --pattern "SHA256SUMS.txt" \
+            --dir work/release
+
+          (cd work/release && sha256sum --ignore-missing -c SHA256SUMS.txt)
+          tar -xzf "work/release/$TARBALL" -C work/bin --strip-components=1
+
+          # Fetch upstream icon for the .desktop entry.
+          curl -fsSL \
+            "https://raw.githubusercontent.com/anefzaoui/misterdownloadmanager/${TAG}/art/Mister%20Download%20Manager.png" \
+            -o work/icon.png
+
+          bash scripts/build-pkg.sh \
+            --pkgver "${{ needs.check.outputs.pkgver }}" \
+            --pkgrel "${{ needs.check.outputs.pkgrel }}" \
+            --arch aarch64 \
+            --bin-dir work/bin \
+            --icon work/icon.png \
+            --license work/bin/LICENSE \
+            --attribution work/bin/ATTRIBUTION.md \
+            --desktop misterdownloadmanager.desktop \
+            --out-dir dist
+
+      - name: Checkout upstream source for ARM64 compilation
+        if: needs.check.outputs.source_mode == 'source'
+        uses: actions/checkout@v4
+        with:
+          repository: anefzaoui/misterdownloadmanager
+          ref: ${{ needs.check.outputs.target_ref }}
+          path: upstream-src
+
+      - name: Setup Rust toolchain
+        if: needs.check.outputs.source_mode == 'source'
+        working-directory: upstream-src
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustc --version
+          cargo --version
+
+      - name: Cache Cargo artifacts
+        if: needs.check.outputs.source_mode == 'source'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            upstream-src/target
+          key: arm64-cargo-${{ hashFiles('upstream-src/Cargo.lock') }}
+          restore-keys: arm64-cargo-
+
+      - name: Compile Mister Download Manager natively for ARM64
+        if: needs.check.outputs.source_mode == 'source'
+        working-directory: upstream-src
+        run: |
+          cargo build --release -p mdm-app -p mdm-nmhost -p mdm-cli -p mdm-mcp
+          python3 tools/installer/smoke.py target/release arm64
+
+      - name: Build Arch Linux aarch64 package from compiled binaries
+        if: needs.check.outputs.source_mode == 'source'
+        run: |
+          bash scripts/build-pkg.sh \
+            --pkgver "${{ needs.check.outputs.pkgver }}" \
+            --pkgrel "${{ needs.check.outputs.pkgrel }}" \
+            --arch aarch64 \
+            --bin-dir upstream-src/target/release \
+            --icon "upstream-src/art/Mister Download Manager.png" \
+            --license upstream-src/LICENSE \
+            --attribution upstream-src/ATTRIBUTION.md \
+            --desktop misterdownloadmanager.desktop \
+            --out-dir dist
+
+      - name: Update upstream.json and PKGBUILD
+        run: |
+          python3 scripts/sync-check.py --apply \
+            --set-release "${{ needs.check.outputs.upstream_release }}" \
+            --set-commit "${{ needs.check.outputs.upstream_commit }}" \
+            --set-target-ref "${{ needs.check.outputs.target_ref }}" \
+            --set-pkgver "${{ needs.check.outputs.pkgver }}" \
+            --set-pkgrel "${{ needs.check.outputs.pkgrel }}" \
+            --set-source-mode "${{ needs.check.outputs.source_mode }}"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet upstream.json PKGBUILD; then
+            git add upstream.json PKGBUILD
+            git commit -m "Sync upstream to ${{ needs.check.outputs.pkgver }} (${{ needs.check.outputs.source_mode }})"
+            git push origin HEAD:main
+          fi
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ needs.check.outputs.release_tag }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* \
+              --title "Mister Download Manager ${{ needs.check.outputs.pkgver }} (Arch ARM64)" \
+              --notes "Automated Arch Linux ARM64 (\`aarch64\`) build synced from [anefzaoui/misterdownloadmanager](https://github.com/anefzaoui/misterdownloadmanager) (\`${{ needs.check.outputs.target_ref }}\`, mode: \`${{ needs.check.outputs.source_mode }}\`).
+
+### Install / Update on Omarchy or Arch Linux ARM
+\`\`\`bash
+curl -fsSL https://raw.githubusercontent.com/VivatVibe/misterdownloadmanager-arch/main/install.sh | bash
+\`\`\`"
+          fi
