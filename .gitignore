@@ -3,5 +3,7 @@
 /src/
 /work/
 /upstream-src/
+__pycache__/
+*.pyc
 *.pkg.tar.*
 *.tar.gz
