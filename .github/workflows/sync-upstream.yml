@@ -181,12 +181,14 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
           else
+            NOTES="$(printf '%s\n' \
+              "Automated Arch Linux ARM64 (\`aarch64\`) build synced from [anefzaoui/misterdownloadmanager](https://github.com/anefzaoui/misterdownloadmanager) (\`${{ needs.check.outputs.target_ref }}\`, mode: \`${{ needs.check.outputs.source_mode }}\`)." \
+              "" \
+              "### Install / Update on Omarchy or Arch Linux ARM" \
+              "\`\`\`bash" \
+              "curl -fsSL https://raw.githubusercontent.com/VivatVibe/misterdownloadmanager-arch/main/install.sh | bash" \
+              "\`\`\`")"
             gh release create "$TAG" dist/* \
               --title "Mister Download Manager ${{ needs.check.outputs.pkgver }} (Arch ARM64)" \
-              --notes "Automated Arch Linux ARM64 (\`aarch64\`) build synced from [anefzaoui/misterdownloadmanager](https://github.com/anefzaoui/misterdownloadmanager) (\`${{ needs.check.outputs.target_ref }}\`, mode: \`${{ needs.check.outputs.source_mode }}\`).
-
-### Install / Update on Omarchy or Arch Linux ARM
-\`\`\`bash
-curl -fsSL https://raw.githubusercontent.com/VivatVibe/misterdownloadmanager-arch/main/install.sh | bash
-\`\`\`"
+              --notes "$NOTES"
           fi
