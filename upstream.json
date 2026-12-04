@@ -1,8 +1,8 @@
 {
   "upstream_repo": "anefzaoui/misterdownloadmanager",
   "upstream_release": "v0.5.2",
-  "upstream_commit": "85d1508190495ab7eeb78d1fb0f931220b22d772",
-  "pkgver": "0.5.2.r20261204.85d1508",
+  "upstream_commit": "ec3375d3d72309e8324a2b3fe6748478c17f6297",
+  "pkgver": "0.6.0-pre.1.r20261204.ec3375d",
   "pkgrel": 1,
   "source_mode": "source"
 }
