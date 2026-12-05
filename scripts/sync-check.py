@@ -29,6 +29,23 @@ def gh_get(path: str):
         return json.loads(resp.read().decode("utf-8"))
 
 
+def sanitize_pkgver(ver: str) -> str:
+    """Convert an upstream version (e.g. '0.6.0-pre.1') to a valid pacman pkgver.
+
+    Arch Linux forbids '-', ':', '/', and whitespace in pkgver. Attaching
+    prerelease tags directly to the numeric version (e.g. '0.6.0-pre.1' ->
+    '0.6.0pre1') keeps vercmp ordering intact (0.6.0pre1 < 0.6.0).
+    """
+    v = ver.strip()
+    v = re.sub(r"-([A-Za-z]+)\.(\d+)", r"\1\2", v)
+    v = re.sub(r"-([A-Za-z])", r"\1", v)
+    v = re.sub(r"[^A-Za-z0-9._+]+", ".", v)
+    v = re.sub(r"\.{2,}", ".", v).strip(".")
+    if not v:
+        raise ValueError(f"Invalid upstream version for pkgver: {ver!r}")
+    return v
+
+
 def get_cargo_version(ref: str) -> str:
     url = f"https://raw.githubusercontent.com/{UPSTREAM_REPO}/{ref}/Cargo.toml"
     req = urllib.request.Request(url, headers={"User-Agent": "misterdownloadmanager-arch-sync"})
@@ -128,13 +145,13 @@ def main():
     if use_release:
         needs_update = args.force or new_release or (state.get("source_mode") != "release")
         target_ref = rel_tag
-        pkgver = rel_ver
+        pkgver = sanitize_pkgver(rel_ver)
         source_mode = "release" if has_upstream_arm64 else "source"
-        release_tag = rel_tag
+        release_tag = f"v{pkgver}"
     else:
         needs_update = args.force or new_main
         target_ref = main_sha
-        cargo_ver = get_cargo_version(main_sha)
+        cargo_ver = sanitize_pkgver(get_cargo_version(main_sha))
         pkgver = f"{cargo_ver}.r{main_date}.{main_sha[:7]}"
         source_mode = "source"
         release_tag = f"v{pkgver}"

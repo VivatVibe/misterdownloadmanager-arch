@@ -44,6 +44,15 @@ done
 [ -n "$BIN_DIR" ] || { echo "--bin-dir is required" >&2; exit 1; }
 [ -n "$DESKTOP_SRC" ] || { echo "--desktop is required" >&2; exit 1; }
 
+if [[ ! "$PKGVER" =~ ^[A-Za-z0-9._+]+$ ]] || [[ "$PKGVER" == .* ]]; then
+  echo "Invalid --pkgver '${PKGVER}': pacman forbids hyphens, colons, slashes, whitespace, and leading dots." >&2
+  exit 1
+fi
+if [[ ! "$PKGREL" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+  echo "Invalid --pkgrel '${PKGREL}': must be numeric (e.g. 1 or 1.1)." >&2
+  exit 1
+fi
+
 PKGNAME="misterdownloadmanager"
 PROGS=(misterdownloadmanager misterdownloadmanager-cli misterdownloadmanager-nmhost misterdownloadmanager-mcp)
 
