@@ -2,10 +2,10 @@
 # Upstream: https://github.com/anefzaoui/misterdownloadmanager
 
 pkgname=misterdownloadmanager
-pkgver=0.6.0pre1.r20261209.026f192
+pkgver=0.6.0pre1.r20261210.cd7d9ff
 pkgrel=1
 _upstream_repo="anefzaoui/misterdownloadmanager"
-_upstream_ref="026f192c391e90804e56278b363c4d10238e9047"
+_upstream_ref="cd7d9ffd201afb7298eba88e98dbc3bf389aba70"
 pkgdesc='Fast, free, open-source download manager with multi-connection, torrents, and video downloads'
 arch=('aarch64' 'x86_64')
 url='https://github.com/anefzaoui/misterdownloadmanager'
